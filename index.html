@@ -831,8 +831,8 @@
         // Songs werden automatisch aus songs.json geladen
         let allSongs = [];
 
-        // Ausgeblendete Alben (werden geladen, aber nicht angezeigt)
-        const hiddenAlbums = ["Instrumental", "한국"];
+        // Ausgeblendete Alben (einzelne Songs: "hidden" in songs.json)
+        const hiddenAlbums = ["한국"];
 
         let currentAlbum = 'Alle';
         let filteredPlaylist = [];
@@ -888,7 +888,7 @@
         function initAlbumButtons() {
             // ⚙️ HIER KANNST DU DIE REIHENFOLGE ÄNDERN:
             // Einfach die Alben in die gewünschte Reihenfolge bringen!
-            const albumOrder = ["Alle", "Philosophie", "Poesie", "Leben", "한국", "Instrumental"];
+            const albumOrder = ["Alle", "Philosophie", "Poesie", "Leben", "한국", "Zen"];
             
             // Prüfe welche Alben tatsächlich Songs haben
             const availableAlbums = new Set(allSongs.map(song => song.album));
@@ -903,7 +903,17 @@
                 const btn = document.createElement('button');
                 btn.className = 'album-btn' + (album === 'Alle' ? ' active' : '');
                 btn.textContent = album;
-                btn.addEventListener('click', () => filterByAlbum(album));
+                btn.addEventListener('click', () => {
+                    // Songmenü öffnen; erneuter Klick auf dasselbe Album schließt es wieder
+                    const sameAlbum = album === currentAlbum;
+                    filterByAlbum(album);
+                    if (sameAlbum) {
+                        playlistOverlay.classList.toggle('hidden');
+                    } else {
+                        playlistOverlay.classList.remove('hidden');
+                    }
+                    playlistOverlay.scrollTop = 0;
+                });
                 albumButtons.appendChild(btn);
             });
         }
@@ -939,8 +949,8 @@
                 // Song ist noch im Filter - setze Index korrekt
                 currentSongIndex = songStillInFilter;
             } else {
-                // Song ist nicht mehr im Filter - setze auf 0 aber lade NICHT
-                currentSongIndex = 0;
+                // Song ist nicht in diesem Album - keinen Song markieren (-1)
+                currentSongIndex = -1;
                 // WICHTIG: Lade den Song NICHT automatisch!
                 // Lasse den aktuellen Song weiterlaufen
             }
@@ -948,6 +958,7 @@
             updatePlaylistUI();
             playlistCount.textContent = filteredPlaylist.length;
             totalTracks.textContent = filteredPlaylist.length;
+            currentTrack.textContent = currentSongIndex >= 0 ? currentSongIndex + 1 : '–';
         }
 
         
@@ -1114,6 +1125,7 @@
         function loadSong(index) {
             if (index < 0 || index >= filteredPlaylist.length) return;
             
+            currentSongIndex = index;
             const song = filteredPlaylist[index];
             audio.src = song.src;
             albumCover.src = song.cover;
@@ -1207,7 +1219,8 @@
             if (audio.currentTime > 3) {
                 audio.currentTime = 0;
             } else {
-                currentSongIndex = (currentSongIndex - 1 + filteredPlaylist.length) % filteredPlaylist.length;
+                // Läuft ein Song aus einem anderen Album (-1), zum letzten Song der Liste springen
+                currentSongIndex = currentSongIndex <= 0 ? filteredPlaylist.length - 1 : currentSongIndex - 1;
                 loadSong(currentSongIndex);
                 if (isPlaying) {
                     audio.play();
@@ -1369,7 +1382,7 @@
                 const songsData = await response.json();
                 
                 // Songs in allSongs Array laden
-                allSongs = songsData.filter(song => !hiddenAlbums.includes(song.album)).map((song, index) => ({
+                allSongs = songsData.filter(song => !song.hidden && !hiddenAlbums.includes(song.album)).map((song, index) => ({
                     id: index + 1,
                     title: song.title,
                     artist: song.artist,
