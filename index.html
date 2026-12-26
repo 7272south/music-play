@@ -693,6 +693,87 @@
             background: rgba(var(--accent-rgb), 0.7);
         }
 
+        /* Startseite */
+        .start-card { text-align: center; }
+        .start-card h1 {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 28px;
+            line-height: 1.25;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            overflow-wrap: anywhere;
+        }
+        .start-text {
+            color: var(--text-light);
+            font-size: 16px;
+            line-height: 1.6;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+            margin-bottom: 28px;
+        }
+        .start-new h2 {
+            color: var(--text-secondary);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 14px;
+        }
+        .start-songs {
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 28px;
+        }
+        .start-song {
+            flex: 1 1 0;
+            min-width: 0;
+            max-width: 160px;
+            background: none;
+            border: none;
+            padding: 0;
+            font: inherit;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .start-song:hover { transform: translateY(-4px); }
+        .start-song img {
+            display: block;
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: cover;
+            border-radius: 14px;
+            border: 2px solid rgba(var(--accent-light-rgb), 0.3);
+            box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.35);
+            margin-bottom: 10px;
+        }
+        .start-song .t {
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.3;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .start-song .a { color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
+        .start-btn {
+            background: var(--accent);
+            color: var(--text-primary);
+            border: none;
+            border-radius: 28px;
+            padding: 14px 32px;
+            font: inherit;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.6);
+        }
+        .start-btn:hover { background: var(--accent-hover); transform: scale(1.04); }
+        .header h1.to-start { cursor: pointer; }
+
         /* Mobile: Verstecke Lautstärkeregler */
         @media (max-width: 768px) {
             .volume-control {
@@ -702,7 +783,18 @@
     </style>
 </head>
 <body>
-    <div class="player-card">
+    <!-- Startseite (Inhalt kommt aus der Verwaltung) -->
+    <div class="player-card start-card hidden" id="startCard">
+        <h1 id="startHeadline"></h1>
+        <p class="start-text" id="startText"></p>
+        <div class="start-new hidden" id="startNew">
+            <h2 id="startNewTitle"></h2>
+            <div class="start-songs" id="startSongs"></div>
+        </div>
+        <button class="start-btn" id="startBtn"></button>
+    </div>
+
+    <div class="player-card" id="playerCard">
         <div class="header">
             <h1>Frank's KI-Musik</h1>
             <div class="header-buttons">
@@ -1375,6 +1467,84 @@
         });
         closeLyricsBtn.addEventListener('click', hideLyrics);
 
+        // ==================== STARTSEITE ====================
+        const startPage = {"enabled": true, "headline": "Frohe Weihnachten", "text": "Schön, dass hier jemand ist. Viel Freude beim Hören!", "button": "Zum Player", "newTitle": "Neu hinzugefügt", "mode": "manual", "startSong": "random", "songs": ["instrumental/zen_in_the_trenches_keep_head_nocking", "instrumental/zen_dans_les_tranchees", "philosophie/der_wert_liegt_im_geben"]} || {};
+        const startCard = document.getElementById('startCard');
+        const playerCard = document.getElementById('playerCard');
+
+        function showStartPage(show) {
+            startCard.classList.toggle('hidden', !show);
+            playerCard.classList.toggle('hidden', show);
+            window.scrollTo(0, 0);
+        }
+
+        // Bis zu 3 Songs: von Hand gewählt oder automatisch die zuletzt hinzugefügten
+        function getNewSongs() {
+            if (startPage.mode === 'none') return [];
+            if (startPage.mode === 'manual') {
+                return (startPage.songs || [])
+                    .map(key => allSongs.find(s => `${s.folder}/${s.filename}` === key))
+                    .filter(Boolean);
+            }
+            return [...allSongs]
+                .sort((a, b) => b.added.localeCompare(a.added) || b.id - a.id)
+                .slice(0, 3);
+        }
+
+        function initStartPage() {
+            if (!startPage.enabled) return;
+            document.getElementById('startHeadline').textContent = startPage.headline || '';
+            const text = document.getElementById('startText');
+            text.textContent = startPage.text || '';
+            text.classList.toggle('hidden', !startPage.text);
+            const btn = document.getElementById('startBtn');
+            btn.textContent = startPage.button || 'Zum Player';
+            btn.addEventListener('click', () => showStartPage(false));
+            const title = playerCard.querySelector('.header h1');
+            title.classList.add('to-start');
+            title.title = 'Zur Startseite';
+            title.addEventListener('click', () => showStartPage(true));
+            showStartPage(true);
+        }
+
+        function renderStartSongs() {
+            const songs = getNewSongs();
+            document.getElementById('startNew').classList.toggle('hidden', songs.length === 0);
+            document.getElementById('startNewTitle').textContent = startPage.newTitle || 'Neu hinzugefügt';
+            const box = document.getElementById('startSongs');
+            box.innerHTML = '';
+            songs.forEach(song => {
+                const item = document.createElement('button');
+                item.className = 'start-song';
+                const img = document.createElement('img');
+                img.src = song.cover;
+                img.alt = '';
+                const t = document.createElement('div');
+                t.className = 't';
+                t.textContent = song.title;
+                const a = document.createElement('div');
+                a.className = 'a';
+                a.textContent = song.album;
+                item.append(img, t, a);
+                item.addEventListener('click', () => {
+                    showStartPage(false);
+                    filterByAlbum('Alle');
+                    loadSong(filteredPlaylist.indexOf(song));
+                    audio.play();
+                });
+                box.appendChild(item);
+            });
+        }
+
+        // Welcher Song ist beim Öffnen des Players eingestellt?
+        function firstSongIndex() {
+            if (startPage.startSong === 'random') return Math.floor(Math.random() * allSongs.length);
+            if (startPage.startSong === 'new') return Math.max(0, allSongs.indexOf(getNewSongs()[0]));
+            return 0;
+        }
+
+        initStartPage();
+
         // Songs aus songs.json laden
         async function loadSongsFromJSON() {
             try {
@@ -1389,6 +1559,7 @@
                     album: song.album,
                     folder: song.folder, // ✅ WICHTIG für LRC-Loading!
                     filename: song.filename, // ✅ WICHTIG für LRC-Loading!
+                    added: song.added || '',
                     lyrics: song.lyrics || null, // Lyrics hinzufügen (optional)
                     src: `https://7272south.github.io/frank-music/${song.folder}/${song.filename}.mp3`,
                     cover: `https://7272south.github.io/frank-music/${song.folder}/${song.filename}.jpeg`
@@ -1398,7 +1569,8 @@
                 audio.volume = 0.7;
                 initAlbumButtons();
                 filterByAlbum('Alle');
-                loadSong(0);
+                loadSong(firstSongIndex());
+                renderStartSongs();
                 
                 console.log(`✅ ${allSongs.length} Songs erfolgreich geladen!`);
             } catch (error) {
