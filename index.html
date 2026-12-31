@@ -8,25 +8,31 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="apple-touch-icon" href="favicon.svg">
     <style>
+        /* Weicher Übergang, wenn sich der Hintergrund an das Cover anpasst */
+        @property --bg-1 { syntax: '<color>'; inherits: true; initial-value: #000000; }
+        @property --bg-2 { syntax: '<color>'; inherits: true; initial-value: #000000; }
+        @property --bg-3 { syntax: '<color>'; inherits: true; initial-value: #000000; }
+
         /* === Farb-Design (wird von der Verwaltungs-App erzeugt) === */
         :root {
             --bg-1: #1c0a0a;
-            --bg-2: #9a3412;
+            --bg-2: #c2c2c2;
             --card: #ffffff;
-            --accent: #ce763b;
+            --accent: #4b4b63;
             --accent-hover: #c2410c;
-            --accent-light: #f8bc8b;
+            --accent-light: #fafafa;
             --text-primary: #ffffff;
-            --text-light: #ffedd5;
-            --text-secondary: #fdba74;
+            --text-light: #07115f;
+            --text-secondary: #000000;
             --text-past: #78716c;
             --karaoke: #facc15;
             --status-playing: #f97316;
             --progress-track: #000000;
             --card-rgb: 255, 255, 255;
-            --accent-rgb: 206, 118, 59;
-            --accent-light-rgb: 248, 188, 139;
-            --text-secondary-rgb: 253, 186, 116;
+            --accent-rgb: 75, 75, 99;
+            --accent-light-rgb: 250, 250, 250;
+            --text-secondary-rgb: 0, 0, 0;
+            --bg-3: var(--bg-1);   /* Ende des Verlaufs, nur bei Farben aus dem Cover abweichend */
         }
 
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Montserrat:wght@600;700&display=swap');
@@ -39,12 +45,17 @@
 
         body {
             font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-1) 100%);
+            background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 20px;
+            transition: --bg-1 1s ease, --bg-2 1s ease, --bg-3 1s ease;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            body { transition: none; }
         }
 
         .player-card {
@@ -1221,6 +1232,7 @@
             const song = filteredPlaylist[index];
             audio.src = song.src;
             albumCover.src = song.cover;
+            applyCoverColors();
             songTitle.textContent = song.title;
             songArtist.textContent = song.artist;
             songAlbum.textContent = song.album;
@@ -1467,14 +1479,158 @@
         });
         closeLyricsBtn.addEventListener('click', hideLyrics);
 
+        // ==================== FARBEN AUS DEM COVER ====================
+        // off = festes Design, bg = nur Hintergrund, all = Hintergrund und Knöpfe
+        let coverColors = "all";
+        const coverPalettes = {};   // Cover-Adresse -> {main, second}
+        let coverColorRun = 0;
+
+        function rgbToHsl(r, g, b) {
+            r /= 255; g /= 255; b /= 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+            if (!d) return { h: 0, s: 0, l };
+            const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+            return { h: h * 60, s: d / (1 - Math.abs(2 * l - 1)), l };
+        }
+        function hslToRgb(h, s, l) {
+            const f = n => {
+                const k = (n + h / 30) % 12;
+                return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+            };
+            return [f(0), f(8), f(4)];
+        }
+        function luminance(rgb) {
+            const [r, g, b] = rgb.map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+        function contrast(a, b) {
+            const x = luminance(a), y = luminance(b);
+            return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        }
+        // Hellt eine Farbe nur so weit auf, dass sie auf dem Hintergrund lesbar ist
+        function readable(rgb, bg, min) {
+            const { h, s, l } = rgbToHsl(...rgb);
+            for (let x = l; x < 1 && contrast(rgb, bg) < min; x += 0.03) rgb = hslToRgb(h, s, Math.min(1, x));
+            return rgb;
+        }
+
+        // Bestimmt die beiden prägenden Farbtöne eines Covers
+        function readPalette(img) {
+            const size = 48, canvas = document.createElement('canvas');
+            canvas.width = canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, size, size);
+            const data = ctx.getImageData(0, 0, size, size).data;
+            const bins = Array.from({ length: 24 }, () => [0, 0, 0, 0]);   // Gewicht, r, g, b
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i], g = data[i + 1], b = data[i + 2];
+                const w = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+                if (w < 0.03) continue;
+                const bin = bins[Math.floor(rgbToHsl(r, g, b).h / 15) % 24];
+                bin[0] += w; bin[1] += r * w; bin[2] += g * w; bin[3] += b * w;
+            }
+            // Benachbarte Farbtöne zusammenfassen
+            const groups = bins.map((_, i) => [23, 0, 1].reduce((sum, d) =>
+                sum.map((v, k) => v + bins[(i + d) % 24][k]), [0, 0, 0, 0]));
+            const best = list => list.reduce((a, b) => (groups[b][0] > groups[a][0] ? b : a));
+            const all = groups.map((_, i) => i), m = best(all);
+            const color = i => {
+                const [w, r, g, b] = groups[i];
+                if (w / (size * size) < 0.012) return { h: 220, s: 0.06 };   // Schwarz-Weiß-Cover
+                const c = rgbToHsl(r / w, g / w, b / w);
+                return { h: c.h, s: Math.min(0.75, c.s) };
+            };
+            const far = all.filter(i => Math.min((i - m + 24) % 24, (m - i + 24) % 24) > 2);
+            const s = best(far);
+            return { main: color(m), second: color(groups[s][0] > groups[m][0] * 0.3 ? s : m) };
+        }
+        function loadPalette(url) {
+            if (!coverPalettes[url]) {
+                coverPalettes[url] = new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = () => { try { resolve(readPalette(img)); } catch (e) { reject(e); } };
+                    img.onerror = reject;
+                    img.src = url;
+                });
+                coverPalettes[url].catch(() => delete coverPalettes[url]);
+            }
+            return coverPalettes[url];
+        }
+
+        const COVER_VARS = ['bg-1', 'bg-2', 'bg-3', 'accent', 'accent-hover', 'accent-light', 'text-primary', 'text-light',
+            'text-secondary', 'text-past', 'karaoke', 'status-playing'];
+        function setCoverVars(colors) {
+            COVER_VARS.forEach(name => {
+                const c = colors[name];
+                ['', '-rgb'].forEach(suffix => {
+                    const key = '--' + name + suffix;
+                    if (!c) document.body.style.removeProperty(key);
+                    else document.body.style.setProperty(key, suffix ? c.join(', ') : `rgb(${c.join(', ')})`);
+                });
+            });
+        }
+        // Kräftigster Ton der Farbe, der als Hintergrund noch dunkel genug ist
+        function backgroundTone({ h, s }, maxLuminance) {
+            let l = 0.42, rgb;
+            do { rgb = hslToRgb(h, s, l); l -= 0.01; } while (luminance(rgb) > maxLuminance);
+            return rgb;
+        }
+        function coverDesign({ main, second }, others = []) {
+            const c = {};
+            c['bg-2'] = backgroundTone(main, 0.085);
+            c['bg-1'] = c['bg-3'] = hslToRgb(second.h, second.s * 0.8, 0.09);
+            // Startseite: Verlauf durch die Farben der vorgestellten Songs
+            if (others.length) c['bg-3'] = backgroundTone(others[others.length - 1].main, 0.05);
+            if (others.length > 1) c['bg-1'] = backgroundTone(others[0].main, 0.05);
+            const css = getComputedStyle(document.documentElement);
+            const theme = name => {
+                const hex = css.getPropertyValue('--' + name).trim().replace('#', '');
+                return [0, 2, 4].map(i => parseInt(hex.substr(i, 2), 16));
+            };
+            const min = { 'text-primary': 7, 'text-light': 6, 'text-secondary': 4.5, 'accent-light': 4, karaoke: 4 };
+            Object.keys(min).forEach(name => { c[name] = theme(name); });
+            if (coverColors === 'all') {
+                const s = main.s < 0.1 ? main.s : Math.max(0.45, main.s);
+                let a = 0.55;
+                do { c['accent'] = hslToRgb(main.h, s, a); a -= 0.01; } while (contrast(c['accent'], [255, 255, 255]) < 3.5);
+                c['accent-hover'] = hslToRgb(main.h, s, a - 0.07);
+                c['accent-light'] = c['status-playing'] = hslToRgb(main.h, s, 0.72);
+                c['text-light'] = hslToRgb(main.h, s, 0.92);
+                c['text-secondary'] = hslToRgb(main.h, s, 0.8);
+            }
+            Object.keys(min).forEach(name => { c[name] = readable(c[name], c['bg-2'], min[name]); });
+            return c;
+        }
+        function setCoverColors(mode) { coverColors = mode; applyCoverColors(); }   // Live-Vorschau der Verwaltung
+        // Der mittlere Song gibt die Hauptfarbe vor, die anderen färben die Ränder
+        async function startDesign() {
+            const loaded = await Promise.all(getNewSongs().map(s => loadPalette(s.cover).catch(() => null)));
+            const p = loaded.filter(Boolean);
+            if (!p.length) return {};
+            const main = p.length > 2 ? 1 : 0;
+            return coverDesign(p[main], p.filter((_, i) => i !== main));
+        }
+        // Ohne lesbare Cover gilt das feste Design
+        async function applyCoverColors() {
+            const run = ++coverColorRun;
+            const url = albumCover.getAttribute('src');
+            const onStart = !document.getElementById('startCard').classList.contains('hidden');
+            if (coverColors === 'off' || (!onStart && !url)) return setCoverVars({});
+            let colors = {};
+            try { colors = onStart ? await startDesign() : coverDesign(await loadPalette(url)); } catch (e) { /* festes Design */ }
+            if (run === coverColorRun) setCoverVars(colors);
+        }
+
         // ==================== STARTSEITE ====================
-        const startPage = {"enabled": true, "headline": "Einen guten Start ins Neue Jahr 2027 - an alle!", "text": "Schön, dass hier jemand ist. Viel Freude beim Hören!", "button": "Zum Player", "newTitle": "Neu hinzugefügt", "mode": "manual", "startSong": "random", "songs": ["leben/ich_hab_heut_zu_remix_2", "leben/du_bist_zu_gast_2", "leben/you_re_just_a_guest_2"]} || {};
+        const startPage = {"enabled": true, "headline": "Einen guten Start ins Neue Jahr 2027 - an alle!", "text": "Schön, dass hier jemand ist. Viel Freude beim Hören!", "button": "Zum Player", "newTitle": "Neu hinzugefügt", "mode": "manual", "startSong": "random", "songs": ["leben/ich_hab_heut_zu_remix_2", "leben/du_bist_zu_gast_2"]} || {};
         const startCard = document.getElementById('startCard');
         const playerCard = document.getElementById('playerCard');
 
         function showStartPage(show) {
             startCard.classList.toggle('hidden', !show);
             playerCard.classList.toggle('hidden', show);
+            applyCoverColors();
             window.scrollTo(0, 0);
         }
 
