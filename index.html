@@ -1435,19 +1435,27 @@
         // === Weiterspielen bei gesperrtem Handy, Titel und Tasten auf dem Sperrbildschirm ===
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ältere Geräte */ }
 
+        let lockScreenSong = null;
         function showOnLockScreen(song) {
+            lockScreenSong = song;
             if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: song.title, artist: song.artist, album: song.album,
                 artwork: [{ src: song.cover, type: 'image/jpeg' }]
             });
         }
-        if ('mediaSession' in navigator) {
+        function setLockScreenButtons() {
+            if (!('mediaSession' in navigator)) return;
             const actions = { play: () => audio.play(), pause: () => audio.pause(), nexttrack: playNext, previoustrack: playPrevious };
             Object.keys(actions).forEach(name => {
                 try { navigator.mediaSession.setActionHandler(name, actions[name]); } catch (e) { /* nicht unterstützt */ }
             });
         }
+        setLockScreenButtons();
+        audio.addEventListener('playing', () => {   // manche iPhones übernehmen die Angaben erst, wenn der Ton läuft
+            setLockScreenButtons();
+            if (lockScreenSong) showOnLockScreen(lockScreenSong);
+        });
         document.addEventListener('visibilitychange', () => {   // Laufschrift ruht, wenn niemand zusieht
             if (!titleAnimation) return;
             if (document.hidden) titleAnimation.pause();
