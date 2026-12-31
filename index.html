@@ -958,7 +958,7 @@
         let allSongs = [];
 
         // Ausgeblendete Alben (einzelne Songs: "hidden" in songs.json)
-        const hiddenAlbums = ["한국"];
+        const hiddenAlbums = [];
 
         let currentAlbum = 'Alle';
         let filteredPlaylist = [];
@@ -1014,7 +1014,7 @@
         function initAlbumButtons() {
             // ⚙️ HIER KANNST DU DIE REIHENFOLGE ÄNDERN:
             // Einfach die Alben in die gewünschte Reihenfolge bringen!
-            const albumOrder = ["Alle", "Philosophie", "Poesie", "Leben", "한국", "Zen"];
+            const albumOrder = ["Alle", "Philosophie", "Poesie", "Leben", "Zen", "한국"];
             
             // Prüfe welche Alben tatsächlich Songs haben
             const availableAlbums = new Set(allSongs.map(song => song.album));
