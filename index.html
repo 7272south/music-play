@@ -390,6 +390,29 @@
             text-overflow: ellipsis;
         }
 
+        /* Laufschrift für lange Titel, während der Song spielt */
+        .song-title.scrolling {
+            text-overflow: clip;
+            text-align: left;
+            -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        }
+
+        .title-track {
+            display: inline-block;
+            will-change: transform;
+        }
+
+        .title-track span {
+            display: inline-block;
+            padding-right: 70px;
+        }
+
+        /* Wer im Gerät Bewegungen abgeschaltet hat, sieht den Titel mehrzeilig */
+        @media (prefers-reduced-motion: reduce) {
+            .song-title { white-space: normal; }
+        }
+
         .song-artist {
             color: var(--text-secondary);
             font-size: 18px;
@@ -1225,6 +1248,51 @@
         
         // ==================== END KARAOKE FUNCTIONS ====================
 
+        // ==================== LAUFSCHRIFT ====================
+        const TITLE_SPEED = 35;     // Pixel pro Sekunde
+        const TITLE_HOLD = 2000;    // Millisekunden Pause am Titelanfang
+        let titleText = songTitle.textContent;
+        let titleAnimation = null;
+        let titleWidth = 0;
+
+        function setTitle(text) {
+            if (titleAnimation) titleAnimation.cancel();
+            titleAnimation = null;
+            titleText = text;
+            songTitle.classList.remove('scrolling');
+            songTitle.textContent = text;
+            songTitle.title = text;
+        }
+        // Lässt den Titel nur wandern, wenn er nicht ganz in die Zeile passt
+        function scrollTitle() {
+            if (titleAnimation) return titleAnimation.play();
+            if (songTitle.scrollWidth <= songTitle.clientWidth) return;
+            const track = document.createElement('span');
+            track.className = 'title-track';
+            const first = document.createElement('span');
+            first.textContent = titleText;
+            const second = first.cloneNode(true);   // schließt nahtlos an
+            second.setAttribute('aria-hidden', 'true');
+            track.append(first, second);
+            songTitle.textContent = '';
+            songTitle.appendChild(track);
+            songTitle.classList.add('scrolling');
+            const distance = first.getBoundingClientRect().width;
+            const duration = TITLE_HOLD + distance / TITLE_SPEED * 1000;
+            titleAnimation = track.animate([
+                { transform: 'translateX(0)', offset: 0 },
+                { transform: 'translateX(0)', offset: TITLE_HOLD / duration },
+                { transform: `translateX(${-distance}px)`, offset: 1 }
+            ], { duration, iterations: Infinity });
+        }
+        // Handy gedreht oder Fenstergröße geändert: neu ausmessen
+        new ResizeObserver(() => {
+            if (songTitle.clientWidth === titleWidth) return;
+            titleWidth = songTitle.clientWidth;
+            setTitle(titleText);
+            if (isPlaying && titleWidth) scrollTitle();
+        }).observe(songTitle);
+
         function loadSong(index) {
             if (index < 0 || index >= filteredPlaylist.length) return;
             
@@ -1233,7 +1301,7 @@
             audio.src = song.src;
             albumCover.src = song.cover;
             applyCoverColors();
-            songTitle.textContent = song.title;
+            setTitle(song.title);
             songArtist.textContent = song.artist;
             songAlbum.textContent = song.album;
             currentTrack.textContent = index + 1;
@@ -1374,6 +1442,7 @@
             pauseIcon.classList.remove('hidden');
             statusDot.className = 'status-dot playing';
             statusText.textContent = 'Läuft...';
+            scrollTitle();
             updatePlaylistUI();
         });
 
@@ -1383,6 +1452,7 @@
             pauseIcon.classList.add('hidden');
             statusDot.className = 'status-dot paused';
             statusText.textContent = 'Pausiert';
+            if (titleAnimation) titleAnimation.pause();
             updatePlaylistUI();
         });
 
