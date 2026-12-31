@@ -1302,6 +1302,7 @@
             albumCover.src = song.cover;
             applyCoverColors();
             setTitle(song.title);
+            showOnLockScreen(song);
             songArtist.textContent = song.artist;
             songAlbum.textContent = song.album;
             currentTrack.textContent = index + 1;
@@ -1431,6 +1432,28 @@
             });
         }
 
+        // === Weiterspielen bei gesperrtem Handy, Titel und Tasten auf dem Sperrbildschirm ===
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ältere Geräte */ }
+
+        function showOnLockScreen(song) {
+            if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
+            navigator.mediaSession.metadata = new MediaMetadata({
+                title: song.title, artist: song.artist, album: song.album,
+                artwork: [{ src: song.cover, type: 'image/jpeg' }]
+            });
+        }
+        if ('mediaSession' in navigator) {
+            const actions = { play: () => audio.play(), pause: () => audio.pause(), nexttrack: playNext, previoustrack: playPrevious };
+            Object.keys(actions).forEach(name => {
+                try { navigator.mediaSession.setActionHandler(name, actions[name]); } catch (e) { /* nicht unterstützt */ }
+            });
+        }
+        document.addEventListener('visibilitychange', () => {   // Laufschrift ruht, wenn niemand zusieht
+            if (!titleAnimation) return;
+            if (document.hidden) titleAnimation.pause();
+            else if (isPlaying) titleAnimation.play();
+        });
+
         // Event Listeners
         playBtn.addEventListener('click', togglePlay);
         nextBtn.addEventListener('click', playNext);
@@ -1475,8 +1498,10 @@
                 audio.play();
             } else {
                 playNext();
-                // Pause von 2 Sekunden zwischen Songs
-                setTimeout(() => audio.play(), 2000);
+                // Pause von 2 Sekunden zwischen Songs. Bei gesperrtem Handy sofort weiter,
+                // sonst hält iOS die Seite in der Pause an und der nächste Song startet nicht.
+                if (document.hidden) audio.play();
+                else setTimeout(() => audio.play(), 2000);
             }
         });
 
